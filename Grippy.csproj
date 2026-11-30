@@ -1,0 +1,53 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- GameDir comes from Local.props (gitignored) or -p:GameDir=...: a client install with MelonLoader. -->
+  <Import Project="Local.props" Condition="Exists('Local.props')" />
+
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>Grippy</RootNamespace>
+    <AssemblyName>Grippy</AssemblyName>
+    <!-- CI passes -p:Version=YY.M.N (CalVer) for each release; local builds are dev builds. -->
+    <Version>0.0.0-dev</Version>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <Managed>$(GameDir)\A Township Tale_Data\Managed\</Managed>
+    <MelonLoaderDir>$(GameDir)\MelonLoader\net35\</MelonLoaderDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="src\**\*.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="Root.Township" HintPath="$(Managed)Root.Township.dll" Private="false" />
+    <Reference Include="Township.Core.Runtime" HintPath="$(Managed)Township.Core.Runtime.dll" Private="false" />
+    <Reference Include="Alta.Core.Runtime" HintPath="$(Managed)Alta.Core.Runtime.dll" Private="false" />
+    <Reference Include="Alta.Serialization.Runtime" HintPath="$(Managed)Alta.Serialization.Runtime.dll" Private="false" />
+    <Reference Include="Alta.Values" HintPath="$(Managed)Alta.Values.dll" Private="false" />
+    <Reference Include="Alta.NetworkTransport.Runtime" HintPath="$(Managed)Alta.NetworkTransport.Runtime.dll" Private="false" />
+    <Reference Include="UnityEngine.CoreModule" HintPath="$(Managed)UnityEngine.CoreModule.dll" Private="false" />
+    <Reference Include="UnityEngine.PhysicsModule" HintPath="$(Managed)UnityEngine.PhysicsModule.dll" Private="false" />
+    <Reference Include="SteamVR" HintPath="$(Managed)SteamVR.dll" Private="false" />
+    <Reference Include="MelonLoader" HintPath="$(MelonLoaderDir)MelonLoader.dll" Private="false" />
+    <Reference Include="0Harmony" HintPath="$(MelonLoaderDir)0Harmony.dll" Private="false" />
+    <!-- Optional at run time (the settings app). Put TabletUILib-PC.dll from its releases in lib/ as TabletUILib.dll. -->
+    <Reference Include="TabletUILib" HintPath="lib\TabletUILib.dll" Private="false" />
+  </ItemGroup>
+
+  <Target Name="CheckGameDir" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="'$(GameDir)' == '' Or !Exists('$(Managed)Root.Township.dll')"
+           Text="Set GameDir to an A Township Tale client install with MelonLoader (in Local.props, or -p:GameDir=...). Got '$(GameDir)'." />
+  </Target>
+
+  <!-- MelonInfo needs the version as a constant. -->
+  <Target Name="WriteVersion" BeforeTargets="BeforeCompile">
+    <WriteLinesToFile File="$(IntermediateOutputPath)Version.g.cs" Overwrite="true" WriteOnlyWhenDifferent="true"
+                      Lines="namespace Grippy%3B internal static class Build { public const string Version = &quot;$(Version)&quot;%3B }" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)Version.g.cs" />
+    </ItemGroup>
+  </Target>
+
+</Project>
