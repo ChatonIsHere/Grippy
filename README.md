@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/badge-256.png" width="128" alt=""></p>
+
 # Grippy
 
 Sliding grip for A Township Tale. Hold a button and whatever you're holding slides through your hand along its handle,
