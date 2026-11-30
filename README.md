@@ -14,6 +14,13 @@ new spot. They see it in steps, about three times a second while you slide, rath
 
 It only works on things whose grip is a line (handles, poles, shafts). Items you can only grab at one spot don't slide.
 
+## Dependencies
+
+| Dependency | Where | | What for |
+| --- | --- | --- | --- |
+| [MelonLoader](https://github.com/LavaGang/MelonLoader) 0.7 | client | required | loading the mod |
+| [TabletUILib](https://github.com/SmoothieBrain/TabletUILib) | client | optional | the settings app on your tablet |
+
 ## Settings
 
 Grippy is **off by default**. Turn it on from the Grippy app on your tablet (needs
