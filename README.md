@@ -18,7 +18,6 @@ It only works on things whose grip is a line (handles, poles, shafts). Items you
 
 | Dependency | Where | | What for |
 | --- | --- | --- | --- |
-| [MelonLoader](https://github.com/LavaGang/MelonLoader) 0.7 | client | required | loading the mod |
 | [TabletUILib](https://github.com/SmoothieBrain/TabletUILib) | client | optional | the settings app on your tablet |
 
 ## Settings
