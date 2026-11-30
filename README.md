@@ -55,3 +55,7 @@ reaches the server first. Mjolnir does this. `GrippyApi.IsSliding(interactor)` s
 
 Set `GameDir` in `Local.props` to a client install with MelonLoader, put `TabletUILib-PC.dll` from its releases in
 `lib/` as `TabletUILib.dll`, then `dotnet build -c Release`.
+
+The build runs on GitHub Actions against [att-stubs](https://github.com/ChatonIsHere/att-stubs), and each push to main is released as `YY.M.N`.
+
+Icon: <a href="https://www.flaticon.com/free-icons/fist" title="fist icons">Fist icons created by Magnific - Flaticon</a>
