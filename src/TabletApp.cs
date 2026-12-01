@@ -5,7 +5,8 @@ namespace Grippy;
 // The settings app on the tablet (TabletUILib, optional).
 internal static class TabletApp
 {
-    public static void Add() => TabletUI.AddApp("Grippy", "GRIP", Home);
+    // A bubble of its own on the tablet, with the mod's icon (the text shows if the picture can't).
+    public static void Add() => TabletUI.Wheel.App("Grippy", "GRIP", Home).Image("Grippy.Tablet.png", "Grippy");
 
     private static Page Home()
     {
@@ -17,7 +18,9 @@ internal static class TabletApp
         return page
             .Slider("Friction", Settings.Friction, 0f, 8f, 0.5f)
             .Slider("Gravity", Settings.Gravity, 0f, 2f, 0.1f)
-            .Text("Input now", Inputs.Describe());
+            .Toggle("Haptics", Settings.Haptics)
+            .Text("Input now", Inputs.Describe())
+            .Toggle("Debug log", Settings.Debug);
     }
 
     private static string Describe(SlideInput input) => input switch

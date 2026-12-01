@@ -35,6 +35,10 @@
     <!-- Optional at run time (the settings app). Put TabletUILib-PC.dll from its releases in lib/ as TabletUILib.dll. -->
     <Reference Include="TabletUILib" HintPath="lib\TabletUILib.dll" Private="false" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The tablet bubble's picture (TabletUILib 1.2.0 reads it from this assembly). -->
+    <EmbeddedResource Include="assets\icon-128.png" LogicalName="Grippy.Tablet.png" />
+  </ItemGroup>
 
   <Target Name="CheckGameDir" BeforeTargets="ResolveAssemblyReferences">
     <Error Condition="'$(GameDir)' == '' Or !Exists('$(Managed)Root.Township.dll')"

@@ -20,7 +20,7 @@ internal static class Settings
     public static MelonPreferences_Entry<bool> Enabled;
     public static MelonPreferences_Entry<SlideInput> Input;
     public static MelonPreferences_Entry<float> Friction, Gravity, LoosenBelow;
-    public static MelonPreferences_Entry<bool> Debug;
+    public static MelonPreferences_Entry<bool> Haptics, Debug;
 
     public static void Init()
     {
@@ -30,9 +30,10 @@ internal static class Settings
             "Press: hold the toggle-grab button (Index trackpad press; Touch trigger). DoubleTap: double-tap the trigger. Loosen: relax your grip part-way.");
         Friction = cat.CreateEntry("Friction", 2.5f, "Friction",
             "How hard it is to slide, in m/s². At 2.5 a handle starts sliding when it points about 15 degrees below level.");
-        Gravity = cat.CreateEntry("Gravity", 1f, "Gravity", "How strongly gravity pulls an item through your hand (1 is real).");
+        Gravity = cat.CreateEntry("Gravity", 0.5f, "Gravity", "How strongly gravity pulls an item through your hand (1 is real; half feels steadier).");
         LoosenBelow = cat.CreateEntry("LoosenBelow", 0.6f, "Loosen below",
             "Loosen: the grip squeeze (0 to 1) below which a held item slides.");
+        Haptics = cat.CreateEntry("Haptics", true, "Haptics", "A light rumble while the grip slides, and a tick when it stops at an end or a catch point.");
         Debug = cat.CreateEntry("Debug", false, "Debug logs");
     }
 }

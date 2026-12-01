@@ -1,11 +1,13 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
 
 namespace Grippy;
 
-// The slide: shifts the hand joint's anchor along the item's grab line while the hand model follows the controller.
+// The slide: shifts the hand joint's anchor along the item's grab line. The hand isn't detached: the joint lives on its
+// grip point, and detaching moves that back to rest, yanking the item.
 // Every so often, and at the end, it re-grabs at the new spot locally and sends a drop and grab so others see it.
 internal static class Slider
 {
@@ -15,6 +17,10 @@ internal static class Slider
     private const float RailSpeed = 3f;
     // Stopped this long after moving: stalled (a free double-tap slide ends).
     private const float StallTime = 0.2f;
+    // Further than this from the hand, metres, and the slide gives up.
+    private const float MaxGap = 1f;
+    // A catch point holds the grip this long, seconds; faster than Flick (m/s) goes straight through.
+    private const float CatchTime = 0.25f, Flick = 2.5f;
 
     private sealed class Slide
     {
@@ -26,7 +32,12 @@ internal static class Slider
         public Vector3 Anchor0;
         public float T0, T, Speed, SyncedT, SyncedAt, StillFor;
         public bool Moved, Stalled, HasLast;
-        public Vector3 LastPos, LastVel, Acc;
+        public Vector3 LastPos, LastVel, Acc, TraceFrom;
+        public float TraceAt, Drive;
+        // The reachable stretch of the line, the catch points on it, and a catch being held.
+        public float Min, Max = 1f, CatchUntil, LastCatch = -1f;
+        public List<float> Catches = new();
+        public bool AtEnd;
     }
 
     private static readonly Slide[] Slides = new Slide[2];
@@ -87,6 +98,13 @@ internal static class Slider
             Slides[i] = null;
             s = null;
         }
+        if (s != null && Vector3.Distance(it.InteractionPoint.position, s.Joint.connectedBody.transform.TransformPoint(s.Joint.connectedAnchor)) > MaxGap)
+        {
+            // The item is far from the hand (a teleport, or the server moved it): end without a re-grab or report.
+            if (Settings.Debug.Value) GrippyMod.Log.Msg($"Slide dropped: {held.name} is too far from the hand.");
+            Slides[i] = null;
+            return;
+        }
         if (!Inputs.Wants(i, c, holding, s != null && s.Stalled))
         {
             End(i, commit: true);
@@ -111,11 +129,21 @@ internal static class Slider
         var s = new Slide
         {
             Hand = c, Interactor = it, Pickup = p, Linear = linear, Joint = joint, Anchor0 = joint.connectedAnchor,
-            T0 = t, T = t, SyncedT = t, SyncedAt = Time.unscaledTime,
+            T0 = t, T = t, SyncedT = t, SyncedAt = Time.unscaledTime, TraceFrom = p.transform.position,
         };
-        // The hand model follows the controller while the item slides through it.
-        c.Hand?.Detach();
-        if (Settings.Debug.Value) GrippyMod.Log.Msg($"Sliding {p.name} in the {(c == PlayerController.Current.LeftController ? "left" : "right")} hand from {t:F2}.");
+        // Where the hand can go (not into the head or guard) and where it catches (the item's other grab points).
+        float lossy = Mathf.Approximately(p.transform.lossyScale.y, 0f) ? 1f : p.transform.lossyScale.y, scale = GrabScale(p);
+        var perT = linear * scale / lossy;
+        float length = p.transform.TransformVector(perT).magnitude;
+        if (length >= 0.01f)
+        {
+            var start = Stops.Start(point, p.transform, scale, lossy);
+            (s.Min, s.Max) = Stops.Free(p, start, perT, t, length);
+            s.Catches = Stops.Catches(p, point, start, perT, s.Min, s.Max, length, scale, lossy);
+        }
+        if (Settings.Debug.Value)
+            GrippyMod.Log.Msg($"Sliding {p.name} in the {(c == PlayerController.Current.LeftController ? "left" : "right")} hand from {t:F2}, "
+                + $"free {s.Min:F2} to {s.Max:F2}, catches at {string.Join(", ", s.Catches.Select(x => x.ToString("F2")))}.");
         return s;
     }
 
@@ -138,25 +166,28 @@ internal static class Slider
             // Another hand holds it still: this hand runs along the handle to where the controller is.
             var grip = s.Joint.connectedBody.transform.TransformPoint(s.Joint.connectedAnchor);
             float along = Mathf.Clamp(Vector3.Dot(handPos - grip, dir), -RailSpeed * dt, RailSpeed * dt);
-            s.T = Mathf.Clamp01(s.T + along / length);
+            s.T = Mathf.Clamp(s.T + along / length, s.Min, s.Max);
             s.Speed = 0f;
             s.HasLast = false;
         }
         else
         {
-            // Alone in this hand: it slides under gravity (and the hand's own acceleration), against friction.
+            // Alone in this hand: it slides under gravity (and the hand's own acceleration), against friction. The
+            // acceleration comes from the controller itself: the grip point jumps when the game re-grabs.
+            var ctl = s.Hand.transform.position;
             if (s.HasLast)
             {
-                var vel = (handPos - s.LastPos) / dt;
+                var vel = (ctl - s.LastPos) / dt;
                 s.Acc = Vector3.Lerp(s.Acc, Vector3.ClampMagnitude((vel - s.LastVel) / dt, 60f), 0.3f);
                 s.LastVel = vel;
             }
-            s.LastPos = handPos;
+            s.LastPos = ctl;
             s.HasLast = true;
             // The item moving down the line is the grip moving up it: T falls as the item falls.
-            float drive = -Vector3.Dot(Physics.gravity * Settings.Gravity.Value - s.Acc, dir);
+            float drive = s.Drive = -Vector3.Dot(Physics.gravity * Settings.Gravity.Value - s.Acc, dir);
             float friction = Mathf.Max(0f, Settings.Friction.Value);
-            if (Mathf.Abs(s.Speed) < 0.001f && Mathf.Abs(drive) <= friction) s.Speed = 0f;
+            if (Time.unscaledTime < s.CatchUntil) s.Speed = 0f;
+            else if (Mathf.Abs(s.Speed) < 0.001f && Mathf.Abs(drive) <= friction) s.Speed = 0f;
             else
             {
                 bool moving = Mathf.Abs(s.Speed) >= 0.001f;
@@ -166,28 +197,65 @@ internal static class Slider
                 if (moving && Mathf.Sign(next) != sign) next = 0f;
                 s.Speed = next;
             }
-            s.T += s.Speed * dt / length;
-            if (s.T <= 0f || s.T >= 1f)
+            float to = s.T + s.Speed * dt / length;
+            // Passing a catch point at a normal speed holds the grip there a moment; a flick goes through.
+            if (Mathf.Abs(s.Speed) < Flick)
+                foreach (var stop in s.Catches)
+                {
+                    if (stop == s.LastCatch || (stop - s.T) * (stop - to) > 0f) continue;
+                    to = stop;
+                    s.Speed = 0f;
+                    s.CatchUntil = Time.unscaledTime + CatchTime;
+                    s.LastCatch = stop;
+                    Haptics.Tick(i);
+                    break;
+                }
+            s.T = to;
+            if (s.T <= s.Min || s.T >= s.Max)
             {
-                s.T = Mathf.Clamp01(s.T);
+                s.T = Mathf.Clamp(s.T, s.Min, s.Max);
                 s.Speed = 0f;
             }
+            // Away from the last catch again: it can catch there next time.
+            if (s.LastCatch >= 0f && Mathf.Abs(s.T - s.LastCatch) * length > 0.03f) s.LastCatch = -1f;
         }
+        // A tick on reaching either end of the reachable stretch.
+        bool atEnd = s.T <= s.Min + 0.0001f || s.T >= s.Max - 0.0001f;
+        if (atEnd && !s.AtEnd && Mathf.Abs(s.T - before) > 0.00001f) Haptics.Tick(i);
+        s.AtEnd = atEnd;
         if (Mathf.Abs(s.T - before) > 0.00001f)
         {
             s.Moved = true;
             s.StillFor = 0f;
             Inputs.Moved(i);
+            Haptics.Rumble(i, (s.T - before) * length / dt);
         }
         else s.StillFor += dt;
         s.Stalled = s.Moved && s.StillFor >= StallTime;
-        // The joint now holds the item by the new spot on the line.
+        // The joint now holds the item by the new spot on the line. Alone in this hand, the item moves by this frame's
+        // step itself, so the joint has nothing to pull on: the hand stays put while the item slides through it. (With
+        // another hand holding it still, this hand is the one that moves.)
         var shift = tr.TransformVector(perT * (s.T - s.T0));
         s.Joint.connectedAnchor = s.Anchor0 + s.Joint.connectedBody.transform.InverseTransformVector(shift);
+        var step = tr.TransformVector(perT * (s.T - before));
+        if (step.sqrMagnitude > 0f && s.Pickup.Interactors.Count <= 1 && s.Pickup.Rigidbody != null)
+        {
+            s.Pickup.Rigidbody.position -= step;
+            tr.position -= step;
+        }
+        if (Settings.Debug.Value && Time.unscaledTime >= s.TraceAt)
+        {
+            // Four times a second: where the item's held spot is against the hand, to see it jump.
+            s.TraceAt = Time.unscaledTime + 0.25f;
+            var held = s.Joint.connectedBody.transform.TransformPoint(s.Joint.connectedAnchor);
+            GrippyMod.Log.Msg($"T {s.T:F3} speed {s.Speed:F2} drive {s.Drive:F2} acc {s.Acc.magnitude:F1} | hand-to-grip {Vector3.Distance(handPos, held):F3} m, "
+                + $"item moved {Vector3.Distance(tr.position, s.TraceFrom):F3} m | joint on {s.Joint.gameObject.name}, connected {s.Joint.connectedBody.name}");
+            s.TraceFrom = tr.position;
+        }
         if (Mathf.Abs(s.T - s.SyncedT) >= SyncStep && Time.unscaledTime - s.SyncedAt >= SyncEvery) Commit(i, s, sliding: true);
     }
 
-    // The slide stops: the grip is made real where it ended (and the hand model holds it again).
+    // The slide stops: the grip is made real where it ended.
     private static void End(int i, bool commit)
     {
         var s = Slides[i];
@@ -221,7 +289,8 @@ internal static class Slider
         s.Anchor0 = joint.connectedAnchor;
         s.T0 = s.SyncedT = s.T;
         s.SyncedAt = Time.unscaledTime;
-        if (sliding) s.Hand.Hand?.Detach();
+        if (Settings.Debug.Value)
+            GrippyMod.Log.Msg($"Re-grabbed {s.Pickup.name} at {s.T:F2}: speed {s.Speed:F2} m/s, hand acceleration {s.Acc.magnitude:F1} m/s².");
         if (!changed) return;
         GrippyApi.RaiseRegrabbing(s.Pickup, s.Interactor);
         Pending.Add((s.Interactor, s.Pickup));

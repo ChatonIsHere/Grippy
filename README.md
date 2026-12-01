@@ -9,6 +9,10 @@ so you can move your grip without letting go.
   of the handle. A flick of the hand moves it too.
 - **Both hands on it:** the sliding hand runs along the handle to wherever you move it, while the other hand holds the
   item steady. Use it to reposition on a two-handed weapon.
+- **Stops:** your hand stops where it would run into the head, guard or pommel, not at the very end of the line. With
+  one hand, the grip also catches for a moment at the item's other grip spots as it passes them; a fast flick goes
+  straight through.
+- **Feel:** a light rumble while it slides, and a tick when it stops at an end or a catch point (`Haptics`).
 
 Grippy is **client only**. Servers and other players don't need it. Your client moves the item in your hand, then tells
 the server about the new grip with the game's own drop and grab messages, so everyone else sees your hand move to the
@@ -32,8 +36,9 @@ TabletUILib), or in `UserData/MelonPreferences.cfg` under `[Grippy]`.
 | `Enabled` | `false` | Sliding grip on or off. |
 | `Input` | `Press` | How you start a slide; see below. |
 | `Friction` | `2.5` | How hard it is to slide, in m/s². At 2.5 a handle starts sliding at about 15° below level; 0 slides on any tilt. |
-| `Gravity` | `1` | How strongly gravity pulls the item through your hand. |
+| `Gravity` | `0.5` | How strongly gravity pulls the item through your hand (1 is real). |
 | `LoosenBelow` | `0.6` | For `Loosen`: how far you relax your grip (0 to 1) before it slides. |
+| `Haptics` | `true` | A light rumble while the grip slides, and a tick when it stops at an end or a catch point. |
 | `Debug` | `false` | Logs each slide. |
 
 ### Inputs
