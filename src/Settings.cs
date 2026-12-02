@@ -14,11 +14,21 @@ public enum SlideInput
     Loosen,
 }
 
+// What moves in a slide.
+public enum SlideMode
+{
+    // Your hand runs along the handle as you move it, and the item stays where it is.
+    Hand,
+    // The item slides through your hand under gravity and your hand's swing, against friction.
+    Gravity,
+}
+
 // The player's own choices, in MelonPreferences (UserData/MelonPreferences.cfg, [Grippy]), also on the tablet app.
 internal static class Settings
 {
     public static MelonPreferences_Entry<bool> Enabled;
     public static MelonPreferences_Entry<SlideInput> Input;
+    public static MelonPreferences_Entry<SlideMode> Mode;
     public static MelonPreferences_Entry<float> Friction, Gravity, LoosenBelow;
     public static MelonPreferences_Entry<bool> Haptics, Debug;
 
@@ -28,6 +38,8 @@ internal static class Settings
         Enabled = cat.CreateEntry("Enabled", false, "Sliding grip on");
         Input = cat.CreateEntry("Input", SlideInput.Press, "Slide with",
             "Press: hold the toggle-grab button (Index trackpad press; Touch trigger). DoubleTap: double-tap the trigger. Loosen: relax your grip part-way.");
+        Mode = cat.CreateEntry("Mode", SlideMode.Hand, "Slide",
+            "Hand: your hand runs along the handle as you move it. Gravity: the item slides through your hand when you tilt or swing it.");
         Friction = cat.CreateEntry("Friction", 2.5f, "Friction",
             "How hard it is to slide, in m/s². At 2.5 a handle starts sliding when it points about 15 degrees below level.");
         Gravity = cat.CreateEntry("Gravity", 0.5f, "Gravity", "How strongly gravity pulls an item through your hand (1 is real; half feels steadier).");

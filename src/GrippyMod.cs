@@ -28,6 +28,7 @@ public class GrippyMod : MelonMod
         }
         Settings.Init();
         Inputs.Patch(HarmonyInstance);
+        Slider.Patch(HarmonyInstance);
         if (RegisteredMelons.Any(m => m.Info.Name == "TabletUILib")) AddTabletApp();
         LoggerInstance.Msg($"Grippy {Build.Version}: sliding grip is {(Settings.Enabled.Value ? "on" : "off (turn it on in the Grippy settings)")}.");
     }

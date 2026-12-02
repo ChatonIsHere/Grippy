@@ -15,9 +15,10 @@ internal static class TabletApp
             .Choice("Slide with", Settings.Input)
             .Text(Describe(Settings.Input.Value));
         if (Settings.Input.Value == SlideInput.Loosen) page.Slider("Loosen below", Settings.LoosenBelow, 0.2f, 0.9f, 0.05f);
+        page.Choice("Slide", Settings.Mode);
+        if (Settings.Mode.Value == SlideMode.Gravity)
+            page.Slider("Friction", Settings.Friction, 0f, 8f, 0.5f).Slider("Gravity", Settings.Gravity, 0f, 2f, 0.1f);
         return page
-            .Slider("Friction", Settings.Friction, 0f, 8f, 0.5f)
-            .Slider("Gravity", Settings.Gravity, 0f, 2f, 0.1f)
             .Toggle("Haptics", Settings.Haptics)
             .Text("Input now", Inputs.Describe())
             .Toggle("Debug log", Settings.Debug);

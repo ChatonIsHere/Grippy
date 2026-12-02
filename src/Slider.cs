@@ -8,7 +8,9 @@ namespace Grippy;
 
 // The slide: shifts the hand joint's anchor along the item's grab line. The hand isn't detached: the joint lives on its
 // grip point, and detaching moves that back to rest, yanking the item.
-// Every so often, and at the end, it re-grabs at the new spot locally and sends a drop and grab so others see it.
+// The game moves a held item by setting its velocity in the physics step (VelocityJoint.FixedUpdate), so the slide
+// runs there too: moved by velocity, the item stays smooth between physics steps.
+// Every so often while sliding the new spot is sent to the server; at the end the hand re-grabs there.
 internal static class Slider
 {
     // Reported at most this often while sliding, when it has moved at least SyncStep of the line.
@@ -40,6 +42,9 @@ internal static class Slider
         public float Min, Max = 1f, CatchUntil, LastCatch = -1f;
         public List<float> Catches = new();
         public bool AtEnd;
+        // The game's VelocityJoint holds it (slides in the physics step); and this step's slide, for its velocity.
+        public bool ByVelocity;
+        public Vector3 Push;
     }
 
     private static readonly Slide[] Slides = new Slide[2];
@@ -57,6 +62,12 @@ internal static class Slider
         AccessTools.FieldRefAccess<GrabPointParameters, float>("lastLinearPosition");
     private static readonly MethodInfo SendStart = AccessTools.Method(typeof(Interactor), "SendNetworkInteract");
     private static readonly MethodInfo SendEnd = AccessTools.Method(typeof(Interactor), "SendNetworkInteractEnd");
+
+    public static void Patch(HarmonyLib.Harmony harmony)
+    {
+        var step = AccessTools.Method(typeof(VelocityJoint), "FixedUpdate");
+        harmony.Patch(step, prefix: new HarmonyMethod(typeof(Slider), nameof(BeforeStep)), postfix: new HarmonyMethod(typeof(Slider), nameof(AfterStep)));
+    }
 
     public static bool IsSliding(int hand) => Slides[hand] != null;
 
@@ -113,7 +124,50 @@ internal static class Slider
             return;
         }
         if (s == null && (s = Slides[i] = Begin(c, it, held)) == null) return;
-        Move(i, s, Time.deltaTime);
+        Track(s, Time.deltaTime);
+        if (!s.ByVelocity) Move(i, s, Time.deltaTime);
+    }
+
+    // Before the game's velocity joint steps: slide this hand's grip, so the joint pulls on the new spot.
+    private static void BeforeStep(VelocityJoint __instance)
+    {
+        if (Slides[0] == null && Slides[1] == null) return;
+        try
+        {
+            for (int i = 0; i < 2; i++)
+                if (Slides[i] is { } s && s.Joint == __instance.Joint) Move(i, s, Time.fixedDeltaTime);
+        }
+        catch (System.Exception e)
+        {
+            GrippyMod.Log.Error($"slide step: {e}");
+            Clear();
+        }
+    }
+
+    // After it has set the item's velocity: add the slide, so the item moves through the hand in this step.
+    private static void AfterStep(VelocityJoint __instance)
+    {
+        for (int i = 0; i < 2; i++)
+        {
+            if (Slides[i] is not { } s || s.Joint != __instance.Joint || s.Push == Vector3.zero) continue;
+            if (s.Joint.connectedBody != null) s.Joint.connectedBody.velocity += s.Push;
+            s.Push = Vector3.zero;
+        }
+    }
+
+    // The controller's acceleration, each frame (the grip point jumps when the game re-grabs, so not from that).
+    private static void Track(Slide s, float dt)
+    {
+        if (dt <= 0f) return;
+        var ctl = s.Hand.transform.position;
+        if (s.HasLast)
+        {
+            var vel = (ctl - s.LastPos) / dt;
+            s.Acc = Vector3.Lerp(s.Acc, Vector3.ClampMagnitude((vel - s.LastVel) / dt, 60f), 0.3f);
+            s.LastVel = vel;
+        }
+        s.LastPos = ctl;
+        s.HasLast = true;
     }
 
     private static Slide Begin(Controller c, Interactor it, Pickup p)
@@ -125,13 +179,13 @@ internal static class Slider
         var linear = LinearOf(point);
         // A grab point, not a line: nothing to slide along.
         if (linear.sqrMagnitude <= 0.001f) return null;
-        var joint = JointOf(p, it);
+        var joint = JointOf(p, it, out bool byVelocity);
         if (joint == null || joint.connectedBody == null) return null;
         float t = ParamT(gp);
         var s = new Slide
         {
             Hand = c, Interactor = it, Pickup = p, Linear = linear, Joint = joint, Anchor0 = joint.connectedAnchor,
-            T0 = t, T = t, SyncedT = t, SyncedAt = Time.unscaledTime, TraceFrom = p.transform.position,
+            T0 = t, T = t, SyncedT = t, SyncedAt = Time.unscaledTime, TraceFrom = p.transform.position, ByVelocity = byVelocity,
         };
         // Where the hand can go (not into the head or guard) and where it catches (the item's other grab points).
         float lossy = Mathf.Approximately(p.transform.lossyScale.y, 0f) ? 1f : p.transform.lossyScale.y, scale = GrabScale(p);
@@ -163,31 +217,24 @@ internal static class Slider
         var dir = axis / length;
         var handPos = s.Interactor.InteractionPoint.position;
         float before = s.T;
-        if (s.Pickup.Interactors.Count > 1)
+        bool follow = s.Pickup.Interactors.Count > 1 || Settings.Mode.Value == SlideMode.Hand;
+        if (follow)
         {
-            // Another hand holds it still: this hand runs along the handle after its controller, every frame. (The grip
-            // point is on the joint, so it would only catch up at each re-grab.)
+            // The hand runs along the handle after its controller, and the item stays where it is along it. (The
+            // grip point is on the joint, so it would only catch up at each re-grab.)
             var grip = s.Joint.connectedBody.transform.TransformPoint(s.Joint.connectedAnchor);
             float off = Vector3.Dot(s.Hand.transform.position - grip, dir);
             s.RailFrom ??= off;
             float along = Mathf.Clamp(off - s.RailFrom.Value, -RailSpeed * dt, RailSpeed * dt);
             s.T = Mathf.Clamp(s.T + along / length, s.Min, s.Max);
             s.Speed = 0f;
-            s.HasLast = false;
+            // A tick passing a catch point.
+            foreach (var stop in s.Catches)
+                if ((stop - before) * (stop - s.T) < 0f) Haptics.Tick(i);
         }
         else
         {
-            // Alone in this hand: it slides under gravity (and the hand's own acceleration), against friction. The
-            // acceleration comes from the controller itself: the grip point jumps when the game re-grabs.
-            var ctl = s.Hand.transform.position;
-            if (s.HasLast)
-            {
-                var vel = (ctl - s.LastPos) / dt;
-                s.Acc = Vector3.Lerp(s.Acc, Vector3.ClampMagnitude((vel - s.LastVel) / dt, 60f), 0.3f);
-                s.LastVel = vel;
-            }
-            s.LastPos = ctl;
-            s.HasLast = true;
+            // Alone in this hand: it slides under gravity (and the hand's own acceleration), against friction.
             // The item moving down the line is the grip moving up it: T falls as the item falls.
             float drive = s.Drive = -Vector3.Dot(Physics.gravity * Settings.Gravity.Value - s.Acc, dir);
             float friction = Mathf.Max(0f, Settings.Friction.Value);
@@ -237,17 +284,12 @@ internal static class Slider
         }
         else s.StillFor += dt;
         s.Stalled = s.Moved && s.StillFor >= StallTime;
-        // The joint now holds the item by the new spot on the line. Alone in this hand, the item moves by this frame's
-        // step itself, so the joint has nothing to pull on: the hand stays put while the item slides through it. (With
-        // another hand holding it still, this hand is the one that moves.)
+        // The joint now holds the item by the new spot on the line. Sliding under gravity, the item moves by this
+        // step itself, by velocity in this physics step, so the joint has nothing to pull on: the hand stays put
+        // while the item slides through it. (Following the hand, the hand is the one that moves.)
         var shift = tr.TransformVector(perT * (s.T - s.T0));
         s.Joint.connectedAnchor = s.Anchor0 + s.Joint.connectedBody.transform.InverseTransformVector(shift);
-        var step = tr.TransformVector(perT * (s.T - before));
-        if (step.sqrMagnitude > 0f && s.Pickup.Interactors.Count <= 1 && s.Pickup.Rigidbody != null)
-        {
-            s.Pickup.Rigidbody.position -= step;
-            tr.position -= step;
-        }
+        if (s.ByVelocity && !follow) s.Push = -tr.TransformVector(perT * (s.T - before)) / dt;
         if (Settings.Debug.Value && Time.unscaledTime >= s.TraceAt)
         {
             // Four times a second: where the item's held spot is against the hand, to see it jump.
@@ -297,7 +339,7 @@ internal static class Slider
             Object.DestroyImmediate(vj.Joint);
         s.Pickup.DestroyJoint(s.Interactor);
         s.Pickup.GrabWith(s.Interactor, isGrabbingFromDock: false);
-        var joint = JointOf(s.Pickup, s.Interactor);
+        var joint = JointOf(s.Pickup, s.Interactor, out s.ByVelocity);
         if (joint == null || joint.connectedBody == null)
         {
             Slides[i] = null;
@@ -333,10 +375,12 @@ internal static class Slider
         Pending.Clear();
     }
 
-    private static Joint JointOf(Pickup p, Interactor it)
+    private static Joint JointOf(Pickup p, Interactor it, out bool byVelocity)
     {
+        byVelocity = false;
         var joints = p.JointManager?.Joints;
         if (joints == null || !joints.TryGetValue(it, out var comp) || comp == null) return null;
+        byVelocity = comp is VelocityJoint;
         return comp is VelocityJoint v ? v.Joint : comp as Joint;
     }
 }

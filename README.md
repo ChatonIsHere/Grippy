@@ -5,13 +5,14 @@
 Sliding grip for A Township Tale. Hold a button and whatever you're holding slides through your hand along its handle,
 so you can move your grip without letting go.
 
-- **One hand on it:** point it down and it slides under gravity until you let go of the button, or it reaches the end
-  of the handle. A flick of the hand moves it too.
-- **Both hands on it:** the sliding hand runs along the handle to wherever you move it, while the other hand holds the
-  item steady. Use it to reposition on a two-handed weapon.
+- **Hand (the default):** your hand runs along the handle as you move it, and the item stays where it is. Move your
+  hand up or down the handle and let go of the button where you want to hold it.
+- **Gravity:** with one hand on it, point it down and it slides through your hand until you let go of the button, or
+  it reaches the end of the handle. A flick of the hand moves it too. With both hands on it, the sliding hand follows
+  your hand as in `Hand`.
 - **Stops:** your hand stops where it would run into the head, guard or pommel, not at the very end of the line. With
-  one hand, the grip also catches for a moment at the item's other grip spots as it passes them; a fast flick goes
-  straight through.
+  `Gravity`, the grip also catches for a moment at the item's other grip spots as it passes them; a fast flick goes
+  straight through. With `Hand`, you feel a tick as you pass them.
 - **Feel:** a light rumble while it slides, and a tick when it stops at an end or a catch point (`Haptics`).
 
 Grippy is **client only**. Servers and other players don't need it. Your client moves the item in your hand, then tells
@@ -35,8 +36,9 @@ TabletUILib), or in `UserData/MelonPreferences.cfg` under `[Grippy]`.
 |---|---|---|
 | `Enabled` | `false` | Sliding grip on or off. |
 | `Input` | `Press` | How you start a slide; see below. |
-| `Friction` | `2.5` | How hard it is to slide, in m/s². At 2.5 a handle starts sliding at about 15° below level; 0 slides on any tilt. |
-| `Gravity` | `0.5` | How strongly gravity pulls the item through your hand (1 is real). |
+| `Mode` | `Hand` | `Hand`: your hand runs along the handle as you move it. `Gravity`: the item slides through your hand when you tilt or swing it. |
+| `Friction` | `2.5` | For `Gravity`: how hard it is to slide, in m/s². At 2.5 a handle starts sliding at about 15° below level; 0 slides on any tilt. |
+| `Gravity` | `0.5` | For `Gravity`: how strongly gravity pulls the item through your hand (1 is real). |
 | `LoosenBelow` | `0.6` | For `Loosen`: how far you relax your grip (0 to 1) before it slides. |
 | `Haptics` | `true` | A light rumble while the grip slides, and a tick when it stops at an end or a catch point. |
 | `Debug` | `false` | Logs each slide. |
