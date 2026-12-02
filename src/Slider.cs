@@ -33,6 +33,8 @@ internal static class Slider
         public float T0, T, Speed, SyncedT, SyncedAt, StillFor;
         public bool Moved, Stalled, HasLast;
         public Vector3 LastPos, LastVel, Acc, TraceFrom;
+        // Two-handed: how far along the line the controller was from the grip when this started (null: not yet).
+        public float? RailFrom;
         public float TraceAt, Drive;
         // The reachable stretch of the line, the catch points on it, and a catch being held.
         public float Min, Max = 1f, CatchUntil, LastCatch = -1f;
@@ -163,9 +165,12 @@ internal static class Slider
         float before = s.T;
         if (s.Pickup.Interactors.Count > 1)
         {
-            // Another hand holds it still: this hand runs along the handle to where the controller is.
+            // Another hand holds it still: this hand runs along the handle after its controller, every frame. (The grip
+            // point is on the joint, so it would only catch up at each re-grab.)
             var grip = s.Joint.connectedBody.transform.TransformPoint(s.Joint.connectedAnchor);
-            float along = Mathf.Clamp(Vector3.Dot(handPos - grip, dir), -RailSpeed * dt, RailSpeed * dt);
+            float off = Vector3.Dot(s.Hand.transform.position - grip, dir);
+            s.RailFrom ??= off;
+            float along = Mathf.Clamp(off - s.RailFrom.Value, -RailSpeed * dt, RailSpeed * dt);
             s.T = Mathf.Clamp(s.T + along / length, s.Min, s.Max);
             s.Speed = 0f;
             s.HasLast = false;
@@ -252,7 +257,7 @@ internal static class Slider
                 + $"item moved {Vector3.Distance(tr.position, s.TraceFrom):F3} m | joint on {s.Joint.gameObject.name}, connected {s.Joint.connectedBody.name}");
             s.TraceFrom = tr.position;
         }
-        if (Mathf.Abs(s.T - s.SyncedT) >= SyncStep && Time.unscaledTime - s.SyncedAt >= SyncEvery) Commit(i, s, sliding: true);
+        if (Mathf.Abs(s.T - s.SyncedT) >= SyncStep && Time.unscaledTime - s.SyncedAt >= SyncEvery) Sync(s);
     }
 
     // The slide stops: the grip is made real where it ended.
@@ -261,11 +266,24 @@ internal static class Slider
         var s = Slides[i];
         Slides[i] = null;
         if (s == null || !commit || s.Interactor == null || s.Pickup == null || s.Interactor.InteractingWith != s.Pickup) return;
-        Commit(i, s, sliding: false);
+        Commit(i, s);
         if (Settings.Debug.Value) GrippyMod.Log.Msg($"Slide ended at {s.T:F2}.");
     }
 
-    private static void Commit(int i, Slide s, bool sliding)
+    // While sliding: tell the server where the grip is now. The joint here stays as it is; rebuilding it jumps.
+    private static void Sync(Slide s)
+    {
+        var map = ToGrabPoint(s.Pickup);
+        if (map == null || !map.TryGetValue(s.Interactor, out var gp) || gp == null) return;
+        ParamT(gp) = s.T;
+        gp.Applied(s.Pickup).LastLinearPosition = s.T;
+        s.SyncedT = s.T;
+        s.SyncedAt = Time.unscaledTime;
+        GrippyApi.RaiseRegrabbing(s.Pickup, s.Interactor);
+        Pending.Add((s.Interactor, s.Pickup));
+    }
+
+    private static void Commit(int i, Slide s)
     {
         var map = ToGrabPoint(s.Pickup);
         if (map == null || !map.TryGetValue(s.Interactor, out var gp) || gp == null) return;

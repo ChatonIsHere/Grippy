@@ -10,8 +10,8 @@ namespace Grippy;
 // divided by its scale (as GrabPoint.ApplyTo places a grip).
 internal static class Stops
 {
-    // A hand, roughly: a ball this wide round the line, metres.
-    private const float Hand = 0.035f;
+    // A hand, roughly: a ball this wide round the line, metres (about half a hand across the fingers).
+    private const float Hand = 0.025f;
     // The line is checked every this many metres.
     private const float Step = 0.01f;
     // Catch points closer than this to each other or to the ends are left out, metres.
@@ -42,12 +42,20 @@ internal static class Stops
         var own = new HashSet<Component>(Hits(tr.TransformPoint(start + perT * t0), 0.01f, root).Select(PartOf));
         // Nothing found under the hand (a line off the collider's surface): no way to tell parts apart.
         if (own.Count == 0) return (0f, 1f);
-        bool Blocked(float t) => Hits(tr.TransformPoint(start + perT * t), Hand, root).Any(c => !own.Contains(PartOf(c)));
+        Collider by = null;
+        bool Blocked(float t)
+        {
+            by = Hits(tr.TransformPoint(start + perT * t), Hand, root).FirstOrDefault(c => !own.Contains(PartOf(c)));
+            return by != null;
+        }
         float dt = Step / length, min = t0, max = t0;
         while (max + dt <= 1f && !Blocked(max + dt)) max += dt;
         if (max + dt > 1f && !Blocked(1f)) max = 1f;
+        if (by != null && Settings.Debug.Value) GrippyMod.Log.Msg($"Stopped at {max:F2} by {by.name} on {PartOf(by).name}.");
+        by = null;
         while (min - dt >= 0f && !Blocked(min - dt)) min -= dt;
         if (min - dt < 0f && !Blocked(0f)) min = 0f;
+        if (by != null && Settings.Debug.Value) GrippyMod.Log.Msg($"Stopped at {min:F2} by {by.name} on {PartOf(by).name}.");
         return (min, max);
     }
 
