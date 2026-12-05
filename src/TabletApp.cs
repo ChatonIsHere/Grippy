@@ -5,8 +5,8 @@ namespace Grippy;
 // The settings app on the tablet (TabletUILib, optional).
 internal static class TabletApp
 {
-    // A bubble of its own on the tablet, with the mod's icon (the text shows if the picture can't).
-    public static void Add() => TabletUI.Wheel.App("Grippy", "GRIP", Home).Image("Grippy.Tablet.png", "Grippy");
+    // In the Dox Box bubble, with the mod's icon (the text shows if the picture can't).
+    public static void Add() => DoxBox.Bubble().App("Grippy", "GRIP", Home).Image("Grippy.Tablet.png", "Grippy");
 
     private static Page Home()
     {
